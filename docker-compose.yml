@@ -1,0 +1,31 @@
+services:
+  monitor:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    container_name: ultra-usage-monitor
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      - DB_PATH=/data/monitor.db
+    ports:
+      - "${LISTEN_PORT:-8080}:8080"
+    volumes:
+      - ./data:/data
+
+  # 可选：启用自动 HTTPS 时运行 `docker compose --profile caddy up -d`
+  caddy:
+    image: caddy:2-alpine
+    container_name: ultra-usage-caddy
+    profiles: ["caddy"]
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./caddy_data:/data
+      - ./caddy_config:/config
+    depends_on:
+      - monitor

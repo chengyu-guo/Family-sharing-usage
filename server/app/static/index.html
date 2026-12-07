@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Ultra 多车用量管理看板</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <!-- Login View -->
+  <div id="login-view" class="login-wrap hidden">
+    <div class="login-card">
+      <h1>Ultra 多车用量看板</h1>
+      <p>请输入管理员密钥登录（Cookie 鉴权，地址栏不留密钥，方便直接截屏发群）。</p>
+      <form id="login-form">
+        <div style="margin-bottom: 14px;">
+          <label for="admin-key-input">管理员密钥 (ADMIN_KEY)</label>
+          <input id="admin-key-input" type="password" placeholder="输入 ADMIN_KEY" autocomplete="current-password" required />
+        </div>
+        <div id="login-error" class="muted" style="color: var(--red); margin-bottom: 10px;"></div>
+        <button type="submit" class="btn btn-primary" style="width: 100%; padding: 9px;">登录看板</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Main App -->
+  <div id="app-view" class="hidden">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <span class="brand-dot"></span>
+          <span>Ultra 多车用量管理</span>
+        </div>
+        <nav class="nav-tabs">
+          <button class="tab-btn active" data-tab="overview">车队看板</button>
+          <button class="tab-btn" data-tab="reconcile">
+            异常与对账 <span id="anomaly-tab-badge" class="badge badge-red hidden">0</span>
+          </button>
+          <button class="tab-btn" data-tab="settings">多车与成员设置</button>
+        </nav>
+        <div class="top-actions">
+          <select id="days-select" style="width: auto; padding: 5px 8px;">
+            <option value="1">看今天</option>
+            <option value="7" selected>近 7 天</option>
+            <option value="30">近 30 天</option>
+          </select>
+          <button id="refresh-btn" class="btn">刷新</button>
+          <button id="logout-btn" class="btn">退出</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="container">
+      <!-- Fleet Switcher Strip -->
+      <div id="fleet-strip" class="fleet-strip"></div>
+
+      <!-- Empty Fleet Prompt -->
+      <div id="no-cars-box" class="card empty-state hidden">
+        <h3 style="margin-top:0; color: var(--text);">还没有创建任何车队</h3>
+        <p>先添加第一辆 Ultra 车队，再添加成员生成「一键接入码」发给车友即可。</p>
+        <button id="empty-create-car-btn" class="btn btn-primary">+ 创建第一辆车</button>
+      </div>
+
+      <!-- TAB 1: Overview -->
+      <section id="tab-overview">
+        <div id="car-alert-banner" class="card hidden" style="border-color:#fecaca; background:#fffafa;"></div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">额度池状态</h2>
+              <span id="pool-updated-at" class="muted"></span>
+            </div>
+            <div id="pool-cards"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2 class="card-title">周额度剩余走势</h2>
+              <span class="muted">按当前选中车队</span>
+            </div>
+            <div id="pool-chart-box"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">额度校准与归属</h2>
+            <span class="muted">以下均为估算值</span>
+          </div>
+          <div id="attribution-panel"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title" id="members-table-title">成员用量明细</h2>
+              <div class="muted" id="car-meta-subtitle"></div>
+            </div>
+            <div style="display:flex; gap:8px;">
+              <button id="quick-add-member-btn" class="btn btn-primary btn-sm">+ 添加成员</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>成员 / 账号</th>
+                  <th>在线心跳</th>
+                  <th>今日 Token</th>
+                  <th id="period-col-head">近 7 天 Token</th>
+                  <th>累计 Token</th>
+                  <th>模型拆分 / KV 命中</th>
+                  <th>份额进度</th>
+                  <th>估算占池</th>
+                  <th>状态标记</th>
+                </tr>
+              </thead>
+              <tbody id="members-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card" id="transfers-card">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">本月同车额度划转与公共额度池</h2>
+              <div class="muted" id="transfers-subtitle">支持成员之间直接划转，或将闲置额度放入公共池供同车车友领取</div>
+            </div>
+            <div style="display:flex; gap:8px; align-items:center;">
+              <span id="public-pool-badge" class="badge badge-blue">公共池可用 0%</span>
+              <button id="add-transfer-btn" class="btn btn-primary btn-sm">+ 登记划转 / 放公共池</button>
+            </div>
+          </div>
+          <div id="transfers-list"></div>
+        </div>
+      </section>
+
+      <!-- TAB 2: Reconcile & Anomalies -->
+      <section id="tab-reconcile" class="hidden">
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">池子共享/独立模式自动判别</h2>
+            <span class="muted">通过同窗跨成员快照自动核实 Gemini / Claude 是共享池还是个人独立池</span>
+          </div>
+          <div id="pool-mode-list"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">当前未处理异常事件</h2>
+            <div style="display:flex; gap:8px;">
+              <button id="run-reconcile-btn" class="btn btn-primary btn-sm">立即重跑 24h 对账</button>
+            </div>
+          </div>
+          <div id="anomalies-list"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">近 24 小时掉额时间窗明细</h2>
+            <span class="muted" id="reconcile-summary-text"></span>
+          </div>
+          <div id="reconcile-windows-list"></div>
+        </div>
+      </section>
+
+      <!-- TAB 3: Multi-Car & Member Settings -->
+      <section id="tab-settings" class="hidden">
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title">多车队管理</h2>
+            <button id="new-car-btn" class="btn btn-primary btn-sm">+ 新建车队</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>车队名称</th>
+                  <th>档位 / 类型</th>
+                  <th>席位</th>
+                  <th>心跳 / 容差</th>
+                  <th>分配方式</th>
+                  <th>池模式覆写</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody id="settings-cars-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2 class="card-title" id="settings-members-title">当前车队成员与接入码</h2>
+            <button id="settings-add-member-btn" class="btn btn-primary btn-sm">+ 添加成员</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>成员昵称</th>
+                  <th>角色</th>
+                  <th>权重</th>
+                  <th>状态</th>
+                  <th>接入码 / 配置</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody id="settings-members-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Modal -->
+  <div id="modal-backdrop" class="modal-backdrop hidden">
+    <div class="modal">
+      <h3 id="modal-title" style="margin-top:0;"></h3>
+      <div id="modal-body"></div>
+      <div class="modal-foot">
+        <button id="modal-cancel" class="btn">取消</button>
+        <button id="modal-confirm" class="btn btn-primary">确定</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

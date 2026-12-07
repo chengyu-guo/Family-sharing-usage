@@ -1,0 +1,1351 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Antigravity 额度小助手</title>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --surface: #131822;
+      --surface-2: #19202e;
+      --surface-hover: #1f2738;
+      --text: #e6edf3;
+      --text-dim: #9aa7b8;
+      --muted: #6e7b8d;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.14);
+      --track: rgba(255, 255, 255, 0.08);
+      --accent: #6366f1;
+      --accent-2: #38bdf8;
+      --accent-soft: rgba(99, 102, 241, 0.16);
+      --green: #22c55e;
+      --green-soft: rgba(34, 197, 94, 0.15);
+      --amber: #f59e0b;
+      --amber-soft: rgba(245, 158, 11, 0.15);
+      --red: #f43f5e;
+      --red-soft: rgba(244, 63, 94, 0.15);
+      --shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+      --header-bg: rgba(11, 14, 20, 0.86);
+      --code-bg: #080b10;
+    }
+    [data-theme="light"] {
+      --bg: #f4f6fa;
+      --surface: #ffffff;
+      --surface-2: #f8fafc;
+      --surface-hover: #f1f5f9;
+      --text: #0f172a;
+      --text-dim: #475569;
+      --muted: #64748b;
+      --border: rgba(15, 23, 42, 0.08);
+      --border-strong: rgba(15, 23, 42, 0.15);
+      --track: rgba(15, 23, 42, 0.08);
+      --accent: #4f46e5;
+      --accent-2: #0284c7;
+      --accent-soft: rgba(79, 70, 229, 0.10);
+      --green: #16a34a;
+      --green-soft: rgba(22, 163, 74, 0.12);
+      --amber: #d97706;
+      --amber-soft: rgba(217, 119, 6, 0.12);
+      --red: #e11d48;
+      --red-soft: rgba(225, 29, 72, 0.11);
+      --shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+      --header-bg: rgba(244, 246, 250, 0.88);
+      --code-bg: #0f172a;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Segoe UI Variable", "Segoe UI", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      font-size: 13px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+    .num { font-variant-numeric: tabular-nums; font-family: "Cascadia Mono", ui-monospace, Consolas, monospace; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+
+    .hidden { display: none !important; }
+    .muted { color: var(--muted); font-size: 12px; }
+    .dim { color: var(--text-dim); font-size: 12px; }
+
+    /* Header */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      height: 48px;
+      padding: 0 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--header-bg);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+    .brand { display: flex; align-items: center; gap: 9px; min-width: 0; }
+    .brand-mark {
+      width: 26px; height: 26px; border-radius: 8px; flex-shrink: 0;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      display: grid; place-items: center;
+      box-shadow: 0 2px 10px rgba(99, 102, 241, 0.35);
+    }
+    .brand-title { font-weight: 700; font-size: 13.5px; letter-spacing: -0.01em; white-space: nowrap; }
+    .conn-pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600;
+      background: var(--surface-2); border: 1px solid var(--border); color: var(--text-dim);
+      max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; background: var(--amber); }
+    .dot.ok { background: var(--green); box-shadow: 0 0 8px rgba(34, 197, 94, 0.55); }
+    .dot.err { background: var(--red); }
+    .dot.pulse { animation: pulse 1.6s ease-in-out infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+    .toolbar { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+    .icon-btn {
+      width: 30px; height: 30px; border-radius: 8px;
+      border: 1px solid var(--border); background: var(--surface);
+      color: var(--text-dim); display: grid; place-items: center;
+      cursor: pointer; transition: all .15s ease; padding: 0;
+    }
+    .icon-btn:hover { background: var(--surface-hover); color: var(--text); border-color: var(--border-strong); }
+    .icon-btn.active { background: var(--accent-soft); color: var(--accent-2); border-color: rgba(56, 189, 248, 0.45); }
+    .icon-btn:disabled { opacity: 0.5; cursor: default; }
+    .spin svg { animation: spin .9s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Container & Tabs */
+    .app-shell { max-width: 560px; margin: 0 auto; padding: 12px 14px 28px; }
+    .seg-tabs {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 11px; padding: 3px; margin-bottom: 12px;
+    }
+    .seg-btn {
+      border: none; background: transparent; color: var(--text-dim);
+      font-size: 12.5px; font-weight: 600; padding: 6px 8px; border-radius: 8px;
+      cursor: pointer; transition: all .15s ease; font-family: inherit;
+    }
+    .seg-btn:hover { color: var(--text); }
+    .seg-btn.active {
+      background: linear-gradient(135deg, rgba(99, 102, 241, 0.22), rgba(56, 189, 248, 0.18));
+      color: var(--text);
+      box-shadow: inset 0 0 0 1px rgba(99, 102, 241, 0.35);
+    }
+
+    /* Cards & Controls */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      margin-bottom: 11px;
+      box-shadow: var(--shadow);
+    }
+    .card-hd {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 8px; margin-bottom: 10px;
+    }
+    .card-title { font-size: 13px; font-weight: 700; letter-spacing: 0.01em; }
+    .subcard {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 10px 11px;
+    }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+
+    .badge {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600;
+      white-space: nowrap;
+    }
+    .b-accent { background: var(--accent-soft); color: var(--accent-2); }
+    .b-green { background: var(--green-soft); color: var(--green); }
+    .b-amber { background: var(--amber-soft); color: var(--amber); }
+    .b-red { background: var(--red-soft); color: var(--red); }
+
+    .btn {
+      border: 1px solid var(--border-strong); background: var(--surface-2); color: var(--text);
+      padding: 6px 12px; border-radius: 8px; font-size: 12px; font-weight: 600;
+      cursor: pointer; transition: all .15s ease; font-family: inherit;
+    }
+    .btn:hover { background: var(--surface-hover); }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), #4f46e5);
+      border-color: transparent; color: #fff;
+    }
+    .btn-primary:hover { filter: brightness(1.08); }
+    .btn-sm { padding: 4px 9px; font-size: 11.5px; border-radius: 7px; }
+
+    input[type="text"], input[type="number"], input:not([type]), select {
+      width: 100%; background: var(--bg); color: var(--text);
+      border: 1px solid var(--border-strong); border-radius: 8px;
+      padding: 7px 10px; font-size: 12.5px; outline: none;
+      font-family: inherit; user-select: text;
+    }
+    input:focus, select:focus { border-color: var(--accent-2); box-shadow: 0 0 0 2px var(--accent-soft); }
+
+    .bar { height: 7px; background: var(--track); border-radius: 999px; overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 999px; transition: width .35s ease, background .25s ease; }
+
+    /* Hero Live Card */
+    .hero-top { display: flex; align-items: center; gap: 14px; }
+    .ring-wrap { position: relative; width: 84px; height: 84px; flex-shrink: 0; display: grid; place-items: center; }
+    .ring-svg { width: 84px; height: 84px; transform: rotate(-90deg); }
+    .ring-bg { fill: none; stroke: var(--track); stroke-width: 7; }
+    .ring-fg { fill: none; stroke-width: 7; stroke-linecap: round; transition: stroke-dashoffset .45s ease, stroke .25s ease; }
+    .ring-center { position: absolute; text-align: center; pointer-events: none; }
+    .ring-pct { font-size: 17px; font-weight: 800; line-height: 1.05; }
+    .ring-lbl { font-size: 10px; color: var(--muted); margin-top: 2px; }
+
+    .hero-info { flex: 1; min-width: 0; }
+    .hero-title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .hero-title { font-size: 14.5px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .hero-sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .hero-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+    .model-chip {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 2px 8px; border-radius: 6px; font-size: 11.5px; font-weight: 600;
+      background: var(--surface-2); border: 1px solid var(--border);
+    }
+
+    .kpi-box { background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; }
+    .kpi-lbl { font-size: 11px; color: var(--muted); }
+    .kpi-val { font-size: 16px; font-weight: 700; margin-top: 2px; }
+    .spark { display: block; width: 100%; height: 22px; margin-top: 3px; }
+
+    details.note-fold { margin-top: 9px; }
+    details.note-fold summary {
+      cursor: pointer; font-size: 11.5px; color: var(--muted); list-style: none;
+      display: inline-flex; align-items: center; gap: 5px;
+    }
+    details.note-fold summary::-webkit-details-marker { display: none; }
+    details.note-fold .note-body {
+      margin-top: 6px; padding: 8px 10px; border-radius: 8px;
+      background: var(--surface-2); border: 1px solid var(--border);
+      font-size: 11.5px; color: var(--text-dim); line-height: 1.55;
+    }
+
+    /* Recent sessions */
+    .sess-row {
+      display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px;
+      padding: 8px 9px; border-radius: 9px; cursor: pointer;
+      border: 1px solid transparent; transition: background .12s ease;
+    }
+    .sess-row:hover { background: var(--surface-hover); }
+    .sess-row.sel { background: var(--accent-soft); border-color: rgba(99, 102, 241, 0.35); }
+    .sess-name { font-size: 12.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: flex; align-items: center; gap: 6px; }
+    .sess-sub { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .sess-right { display: flex; align-items: center; gap: 6px; justify-self: end; font-size: 11.5px; }
+    .mini-bar { width: 48px; height: 5px; background: var(--track); border-radius: 999px; overflow: hidden; }
+    .mini-bar > div { height: 100%; border-radius: 999px; }
+
+    /* Settings rows & switches */
+    .pref-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 9px 0; border-bottom: 1px solid var(--border);
+    }
+    .pref-row:last-child { border-bottom: none; padding-bottom: 0; }
+    .pref-row:first-child { padding-top: 0; }
+    .switch { position: relative; display: inline-block; width: 38px; height: 22px; flex-shrink: 0; }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider {
+      position: absolute; inset: 0; cursor: pointer; border-radius: 999px;
+      background: var(--track); border: 1px solid var(--border-strong); transition: .2s ease;
+    }
+    .slider::before {
+      content: ""; position: absolute; width: 16px; height: 16px; left: 2px; top: 2px;
+      border-radius: 50%; background: #fff; transition: .2s ease;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+    }
+    .switch input:checked + .slider { background: var(--accent); border-color: transparent; }
+    .switch input:checked + .slider::before { transform: translateX(16px); }
+
+    pre {
+      background: var(--code-bg); color: #cbd5e1;
+      border: 1px solid var(--border); border-radius: 10px;
+      padding: 10px 12px; overflow: auto; max-height: 240px;
+      font-size: 11.5px; line-height: 1.45; margin: 8px 0 0;
+      font-family: "Cascadia Mono", ui-monospace, Consolas, monospace;
+      user-select: text;
+    }
+
+    /* Alert banners */
+    .banner {
+      border-radius: 12px; padding: 11px 13px; margin-bottom: 11px;
+      border: 1px solid var(--border); background: var(--surface);
+    }
+    .banner-err { border-color: rgba(244, 63, 94, 0.4); background: var(--red-soft); color: var(--red); font-size: 12.5px; }
+
+    /* Compact Mini Floating HUD Mode */
+    .compact-hud { display: none; }
+    body.compact-mode { overflow: hidden; }
+    body.compact-mode .topbar,
+    body.compact-mode .app-shell { display: none !important; }
+    body.compact-mode .compact-hud {
+      display: flex; flex-direction: column; justify-content: space-between;
+      height: 100vh; padding: 10px 12px; gap: 7px;
+      background: var(--bg);
+    }
+    .hud-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .hud-title-wrap { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1; }
+    .hud-title { font-weight: 700; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .hud-actions { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+    .hud-ctx { background: var(--surface); border: 1px solid var(--border); border-radius: 9px; padding: 7px 9px; }
+    .hud-quotas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+    .hud-qcard { background: var(--surface); border: 1px solid var(--border); border-radius: 9px; padding: 6px 8px; }
+
+    @media (max-width: 400px) {
+      .grid-2 { grid-template-columns: 1fr; }
+      .hero-top { gap: 10px; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Normal Mode Sticky Header -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+          <circle cx="12" cy="12" r="3.2" fill="#fff"/>
+          <path d="M19.2 9.4A7.6 7.6 0 1 0 14.6 19.1" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <span class="brand-title">Antigravity 小助手</span>
+      <span id="conn-pill" class="conn-pill" title="连接状态">
+        <span id="conn-dot" class="dot"></span>
+        <span id="conn-txt">检测中</span>
+      </span>
+    </div>
+    <div class="toolbar">
+      <button id="btn-update-pill" class="badge b-green hidden" style="border:1px solid rgba(34,197,94,0.35); cursor:pointer;" title="发现新版本，点击前往一键升级">↑ 新版</button>
+      <button id="btn-sync" class="icon-btn" title="立即同步 / 刷新">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>
+          <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/>
+        </svg>
+      </button>
+      <button id="btn-compact" class="icon-btn hidden" title="迷你悬浮窗模式">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/>
+        </svg>
+      </button>
+      <button id="btn-pin" class="icon-btn hidden" title="窗口置顶">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>
+        </svg>
+      </button>
+      <button id="btn-theme" class="icon-btn" title="切换深色 / 浅色外观">
+        <svg id="theme-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Normal Mode Shell -->
+  <main class="app-shell">
+    <!-- Auth Error -->
+    <div id="auth-err" class="banner banner-err hidden"></div>
+
+    <!-- Pairing Banner (auto shown when unpaired or clicking rebind) -->
+    <div id="pair-card" class="card hidden" style="border-color: rgba(99, 102, 241, 0.4);">
+      <div class="card-hd" style="margin-bottom:6px;">
+        <span class="card-title">绑定车队接入码</span>
+        <button id="pair-cancel" class="btn btn-sm hidden">收起</button>
+      </div>
+      <div class="muted" style="margin-bottom:8px;">粘贴车主发来的 <code>AGY-...</code> 接入码，仅统计 token 计数与时间，绝不读取对话内容。</div>
+      <div style="display:flex; gap:7px;">
+        <input id="invite-input" placeholder="粘贴 AGY-... 接入码" />
+        <button id="pair-submit" class="btn btn-primary" style="white-space:nowrap;">立即绑定</button>
+      </div>
+      <div id="pair-msg" class="muted" style="margin-top:6px;"></div>
+    </div>
+
+    <!-- 3-Tab Segmented Switch -->
+    <nav class="seg-tabs" role="tablist">
+      <button class="seg-btn active" data-tab="live">实时</button>
+      <button class="seg-btn" data-tab="usage">用量与份额</button>
+      <button class="seg-btn" data-tab="settings">设置与隐私</button>
+    </nav>
+
+    <!-- TAB 1: LIVE -->
+    <section id="tab-live">
+      <div class="card">
+        <div class="hero-top">
+          <div class="ring-wrap">
+            <svg class="ring-svg" viewBox="0 0 84 84">
+              <defs>
+                <linearGradient id="ring-grad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#6366f1"/>
+                  <stop offset="100%" stop-color="#38bdf8"/>
+                </linearGradient>
+              </defs>
+              <circle class="ring-bg" cx="42" cy="42" r="34"/>
+              <circle id="lv-ring" class="ring-fg" cx="42" cy="42" r="34" stroke="url(#ring-grad)" stroke-dasharray="213.63" stroke-dashoffset="213.63"/>
+            </svg>
+            <div class="ring-center">
+              <div id="lv-pct" class="ring-pct num">–</div>
+              <div class="ring-lbl">上下文</div>
+            </div>
+          </div>
+
+          <div class="hero-info">
+            <div class="hero-title-row">
+              <span id="lv-title" class="hero-title">读取会话中…</span>
+              <span id="lv-state" class="badge b-accent">读取中</span>
+            </div>
+            <div id="lv-ws" class="hero-sub"></div>
+            <div class="hero-meta">
+              <span class="model-chip">
+                <span id="lv-dot" class="dot" style="background:var(--accent-2);"></span>
+                <span id="lv-model">–</span>
+              </span>
+              <span id="lv-tokens" class="num dim">– / –</span>
+            </div>
+            <div class="muted" id="lv-left" style="margin-top:4px;"></div>
+          </div>
+        </div>
+
+        <div class="grid-3" style="margin-top:12px;">
+          <div class="kpi-box">
+            <div class="kpi-lbl">输出速率</div>
+            <div class="kpi-val num"><span id="lv-rate">–</span> <span class="muted">tok/s</span></div>
+            <svg class="spark" id="lv-spark" viewBox="0 0 100 22" preserveAspectRatio="none"></svg>
+          </div>
+          <div class="kpi-box">
+            <div class="kpi-lbl">首字延迟</div>
+            <div class="kpi-val num"><span id="lv-ttft">–</span> <span class="muted">s</span></div>
+            <div class="muted" style="margin-top:3px;">含思考阶段</div>
+          </div>
+          <div class="kpi-box">
+            <div class="kpi-lbl">本会话缓存</div>
+            <div class="kpi-val num"><span id="lv-cache">–</span></div>
+            <div id="lv-sess" class="muted" style="margin-top:3px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">–</div>
+          </div>
+        </div>
+
+        <details class="note-fold">
+          <summary>上下文上限与压缩说明 ▾</summary>
+          <div id="lv-note" class="note-body">等待会话数据…</div>
+        </details>
+      </div>
+
+      <!-- Quick Quota Strip -->
+      <div class="card">
+        <div class="card-hd">
+          <span class="card-title">额度池余量与重置</span>
+          <span id="quota-src" class="muted"></span>
+        </div>
+        <div id="quota-box" class="grid-2"></div>
+      </div>
+
+      <!-- Recent Sessions -->
+      <div class="card">
+        <div class="card-hd" style="margin-bottom:6px;">
+          <span class="card-title">最近会话</span>
+          <span class="muted">点击切换上方详情 · 仅本机显示</span>
+        </div>
+        <div id="lv-list"></div>
+      </div>
+    </section>
+
+    <!-- TAB 2: USAGE & SHARE -->
+    <section id="tab-usage" class="hidden">
+      <div class="card">
+        <div class="card-hd">
+          <span class="card-title">我消耗的共享额度</span>
+          <span id="my-cal" class="badge b-accent"></span>
+        </div>
+        <div id="my-pools"></div>
+        <div class="muted" style="margin-top:8px;">
+          原始 token（含缓存）：今日 <span id="st-today" class="num">0</span> · 近 7 天 <span id="st-week" class="num">0</span> · 会话 <span id="st-sess" class="num">0</span>
+        </div>
+        <details class="note-fold">
+          <summary>计费当量与校准原理 ▾</summary>
+          <div class="note-body">
+            额度按 token 计费成本扣除：不同模型单价不同（如 Hydrogen 约为 Neon 的一半），同一模型内缓存读取约 0.05×、新输入 1×、输出与思考约 5×。绑定车队后，服务端会结合官方 <code>/usage</code> 掉额自动反推各模型实际花费。
+          </div>
+        </details>
+      </div>
+
+      <div class="card">
+        <div class="card-hd">
+          <span class="card-title">模型分布（近 7 天计费当量）</span>
+        </div>
+        <div id="model-bars"></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card" style="margin-bottom:0;">
+          <div class="card-hd" style="margin-bottom:6px;">
+            <span class="card-title">KV 缓存命中</span>
+            <strong id="kv-pct" class="num" style="font-size:16px;">0%</strong>
+          </div>
+          <div class="bar"><div id="kv-bar" class="bar-fill" style="width:0%;"></div></div>
+          <div id="kv-tip" class="muted" style="margin-top:8px; line-height:1.45;"></div>
+        </div>
+
+        <div class="card" style="margin-bottom:0;">
+          <div class="card-hd" style="margin-bottom:6px;">
+            <span class="card-title">我的车队份额</span>
+            <span id="share-text" class="num muted">等待同步</span>
+          </div>
+          <div class="bar"><div id="share-bar" class="bar-fill" style="width:0%; background:var(--accent);"></div></div>
+          <div id="share-sub" class="muted" style="margin-top:8px; line-height:1.45;">近 7 天相对车队应得份额的占用进度，仅本机可见。</div>
+        </div>
+      </div>
+
+      <div id="transfer-card" class="card hidden" style="margin-top:11px;">
+        <div class="card-hd">
+          <div>
+            <span class="card-title">同车额度划转 / 公共池</span>
+            <span id="tf-period" class="muted" style="margin-left:6px;"></span>
+          </div>
+          <span id="tf-pub-badge" class="badge b-accent num">公共池 0%</span>
+        </div>
+        <div class="seg-tabs" style="margin-bottom:9px;">
+          <button type="button" class="seg-btn active" data-tf="transfer">转给车友</button>
+          <button type="button" class="seg-btn" data-tf="to_public">放入公共池</button>
+          <button type="button" class="seg-btn" data-tf="claim_public">从公共池领</button>
+        </div>
+        <div style="display:flex; gap:7px; flex-wrap:wrap; align-items:center;">
+          <div id="tf-member-wrap" style="flex:1 1 130px;">
+            <select id="tf-member"></select>
+          </div>
+          <div style="display:flex; align-items:center; gap:4px; width:98px;">
+            <input id="tf-amount" type="number" min="0.5" max="100" step="0.5" value="5" class="num" style="text-align:center;" />
+            <span class="muted">%</span>
+          </div>
+          <input id="tf-note" placeholder="备注（如：本月用不完）" style="flex:1 1 140px;" />
+          <button id="tf-submit" class="btn btn-primary" style="white-space:nowrap;">确认划转</button>
+        </div>
+        <div id="tf-msg" class="muted" style="margin-top:6px;"></div>
+        <div id="tf-list" style="margin-top:8px;"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: SETTINGS & PRIVACY -->
+    <section id="tab-settings" class="hidden">
+      <div class="card">
+        <div class="card-hd">
+          <span class="card-title">车队绑定与同步状态</span>
+          <button id="rebind-btn" class="btn btn-sm">更换接入码</button>
+        </div>
+        <div class="pref-row">
+          <span class="dim">当前车队 / 成员</span>
+          <span id="st-car-info" class="num">未绑定</span>
+        </div>
+        <div class="pref-row">
+          <span class="dim">上次同步成功</span>
+          <span id="st-last-sync" class="num muted">尚未同步</span>
+        </div>
+        <div class="pref-row">
+          <span class="dim">本地待续传队列</span>
+          <span id="st-queue" class="badge b-green num">0 条</span>
+        </div>
+        <div class="pref-row">
+          <span class="dim">心跳间隔</span>
+          <span id="st-hb" class="num muted">300 秒</span>
+        </div>
+        <div id="st-err" class="muted" style="color:var(--amber); margin-top:6px;"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-hd">
+          <span class="card-title">运行与桌面提醒</span>
+        </div>
+        <div class="pref-row">
+          <div>
+            <div style="font-weight:600;">开机自动启动（静默托盘）</div>
+            <div class="muted">免提权随系统启动，不弹出打扰窗口</div>
+          </div>
+          <label class="switch"><input id="pref-autostart" type="checkbox" /><span class="slider"></span></label>
+        </div>
+        <div class="pref-row">
+          <div>
+            <div style="font-weight:600;">个人超额桌面提醒</div>
+            <div class="muted">本人消耗达到车队应得份额的阈值时提醒（绑定车队后生效）</div>
+          </div>
+          <div style="display:flex; align-items:center; gap:7px;">
+            <input id="pref-over-pct" type="number" min="50" max="150" step="5" value="100" class="num" style="width:60px; padding:4px 6px; text-align:center;" />
+            <span class="muted">%</span>
+            <label class="switch"><input id="pref-over" type="checkbox" /><span class="slider"></span></label>
+          </div>
+        </div>
+        <div class="pref-row">
+          <div>
+            <div style="font-weight:600;">满血重置通知</div>
+            <div class="muted">5h 额度恢复至 95% 以上时提醒继续工作</div>
+          </div>
+          <label class="switch"><input id="pref-reset" type="checkbox" /><span class="slider"></span></label>
+        </div>
+      </div>
+
+      <div class="card" id="upd-card">
+        <div class="card-hd">
+          <div>
+            <span class="card-title">版本与一键升级</span>
+            <span id="upd-repo" class="muted" style="margin-left:6px;"></span>
+          </div>
+          <span id="upd-badge" class="badge b-accent num">v1.0.0</span>
+        </div>
+        <div class="pref-row">
+          <div>
+            <div style="font-weight:600;">当前版本：<span id="upd-cur" class="num">–</span></div>
+            <div id="upd-sub" class="muted">从 GitHub Releases 自动校验 SHA256 并平滑重启升级</div>
+          </div>
+          <div style="display:flex; gap:7px; flex-shrink:0;">
+            <button id="upd-check-btn" class="btn btn-sm">检查更新</button>
+            <button id="upd-apply-btn" class="btn btn-primary btn-sm hidden">一键升级</button>
+          </div>
+        </div>
+        <div id="upd-prog-wrap" class="hidden" style="margin-top:8px;">
+          <div style="display:flex; justify-content:space-between; font-size:11.5px; margin-bottom:4px;">
+            <span id="upd-prog-label" class="dim">正在下载更新包...</span>
+            <span id="upd-prog-txt" class="num muted">0%</span>
+          </div>
+          <div class="bar"><div id="upd-prog-bar" class="bar-fill" style="width:0%; background:linear-gradient(90deg,var(--accent),var(--accent-2));"></div></div>
+        </div>
+        <div id="upd-notes" class="note-body hidden" style="margin-top:8px; padding:8px 10px; border-radius:8px; background:var(--surface-2); border:1px solid var(--border); font-size:11.5px; color:var(--text-dim); white-space:pre-wrap; max-height:140px; overflow:auto;"></div>
+        <div id="upd-err" class="muted hidden" style="color:var(--amber); margin-top:6px;"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-hd">
+          <span class="card-title">隐私自证：原始上报数据</span>
+          <div style="display:flex; gap:6px;">
+            <button id="copy-json-btn" class="btn btn-sm">复制 JSON</button>
+            <button id="toggle-json-btn" class="btn btn-sm">展开 / 收起</button>
+          </div>
+        </div>
+        <div class="muted">每次发送仅包含数字计数、模型名与时间戳，绝不读取对话内容、提示词或本地路径。</div>
+        <pre id="raw-json-pre" class="hidden"></pre>
+      </div>
+    </section>
+  </main>
+
+  <!-- Compact Mini Floating HUD Mode -->
+  <div class="compact-hud">
+    <div class="hud-head">
+      <div class="hud-title-wrap">
+        <span id="hud-dot" class="dot"></span>
+        <span id="hud-title" class="hud-title">读取会话中…</span>
+        <span id="hud-rate" class="badge b-accent num">– tok/s</span>
+      </div>
+      <div class="hud-actions">
+        <button id="hud-sync" class="icon-btn" style="width:24px; height:24px; border-radius:6px;" title="同步">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>
+            <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/>
+          </svg>
+        </button>
+        <button id="hud-expand" class="icon-btn" style="width:24px; height:24px; border-radius:6px;" title="展开完整面板">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="hud-ctx">
+      <div style="display:flex; justify-content:space-between; align-items:center; font-size:11.5px; margin-bottom:4px;">
+        <span id="hud-model" class="dim" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">–</span>
+        <span id="hud-ctx-txt" class="num" style="font-weight:700;">–</span>
+      </div>
+      <div class="bar" style="height:5px;"><div id="hud-ctx-bar" class="bar-fill" style="width:0%;"></div></div>
+    </div>
+
+    <div class="hud-quotas" id="hud-quotas"></div>
+  </div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const RING_C = 213.63;
+
+function fmt(n) {
+  n = Number(n || 0);
+  if (n >= 1e9) return (n / 1e9).toFixed(2) + "B";
+  if (n >= 1e6) return (n / 1e6).toFixed(2) + "M";
+  if (n >= 1e3) return (n / 1e3).toFixed(1) + "K";
+  return String(Math.round(n));
+}
+function countdown(iso) {
+  if (!iso) return "";
+  const s = (new Date(iso).getTime() - Date.now()) / 1000;
+  if (isNaN(s) || s <= 0) return "即将重置";
+  const d = Math.floor(s / 86400);
+  const h = Math.floor((s % 86400) / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  if (d > 0) return `${d}天${h}时`;
+  return h > 0 ? `${h}时${m}分` : `${m}分`;
+}
+function esc(s) {
+  return String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+}
+function ago(sec) {
+  if (sec < 60) return "刚刚";
+  if (sec < 3600) return Math.floor(sec / 60) + " 分钟前";
+  if (sec < 86400) return Math.floor(sec / 3600) + " 小时前";
+  return Math.floor(sec / 86400) + " 天前";
+}
+function ctxColor(p) {
+  return p >= 80 ? "var(--red)" : p >= 50 ? "var(--amber)" : "url(#ring-grad)";
+}
+function ctxBarColor(p) {
+  return p >= 80 ? "var(--red)" : p >= 50 ? "var(--amber)" : "linear-gradient(90deg, var(--accent), var(--accent-2))";
+}
+function pctTxt(p) {
+  return p > 0 && p < 1 ? p.toFixed(1) + "%" : Math.round(p) + "%";
+}
+
+function spark(svg, vals) {
+  if (!vals || vals.length < 2) { svg.innerHTML = ""; return; }
+  const max = Math.max(...vals) || 1, n = vals.length;
+  const pts = vals.map((v, i) => `${(i / (n - 1) * 100).toFixed(1)},${(20 - v / max * 17).toFixed(1)}`);
+  const area = `0,22 ${pts.join(" ")} 100,22`;
+  svg.innerHTML = `
+    <defs>
+      <linearGradient id="sp-fill" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.35"/>
+        <stop offset="100%" stop-color="#6366f1" stop-opacity="0"/>
+      </linearGradient>
+    </defs>
+    <polygon points="${area}" fill="url(#sp-fill)"/>
+    <polyline points="${pts.join(" ")}" fill="none" stroke="#38bdf8" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`;
+}
+
+// Theme management
+function applyTheme(t, syncNative) {
+  const theme = t === "light" ? "light" : "dark";
+  document.documentElement.setAttribute("data-theme", theme);
+  try { localStorage.setItem("agy_theme", theme); } catch (_) {}
+  $("theme-icon").innerHTML = theme === "light"
+    ? `<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>`
+    : `<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>`;
+  if (syncNative) {
+    fetch("/api/window", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "theme", theme })
+    }).catch(() => {});
+  }
+}
+
+// Window state bridge (native WebView2 <-> UI)
+let winState = { native: false, topmost: false, compact: false };
+window.__onWinState = function(st) {
+  if (!st) return;
+  winState = Object.assign({}, winState, st);
+  const isNat = !!winState.native;
+  $("btn-compact").classList.toggle("hidden", !isNat);
+  $("btn-pin").classList.toggle("hidden", !isNat);
+  $("btn-pin").classList.toggle("active", !!winState.topmost);
+  $("btn-compact").classList.toggle("active", !!winState.compact);
+  document.body.classList.toggle("compact-mode", !!winState.compact);
+};
+
+async function loadWinState() {
+  try {
+    const r = await fetch("/api/window");
+    if (r.ok) window.__onWinState(await r.json());
+  } catch (_) {}
+}
+
+async function winAction(action, extra) {
+  try {
+    const r = await fetch("/api/window", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(Object.assign({ action }, extra || {}))
+    });
+    if (r.ok) window.__onWinState(await r.json());
+  } catch (_) {}
+}
+
+// Tabs
+window.__openTab = function(tab) {
+  document.querySelectorAll(".seg-btn[data-tab]").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+  ["live", "usage", "settings"].forEach(k => $("tab-" + k).classList.toggle("hidden", k !== tab));
+};
+document.querySelectorAll(".seg-btn[data-tab]").forEach(btn => {
+  btn.addEventListener("click", () => window.__openTab(btn.dataset.tab));
+});
+
+let liveSel = null;
+let liveData = [];
+let latestQuotaGroups = [];
+
+async function loadLive() {
+  try {
+    const r = await fetch("/api/live");
+    liveData = (await r.json()).sessions || [];
+  } catch (_) { return; }
+  renderLive();
+}
+
+function renderLive() {
+  const list = liveData;
+  if (!list.length) {
+    $("lv-title").textContent = "暂无本地会话";
+    $("lv-state").className = "badge b-amber"; $("lv-state").textContent = "等待中";
+    $("lv-pct").textContent = "0%";
+    $("lv-ring").style.strokeDashoffset = RING_C;
+    $("lv-tokens").textContent = "0 / –";
+    $("lv-model").textContent = "–";
+    $("lv-left").textContent = "";
+    $("lv-note").textContent = "在 Antigravity 里开始对话后，这里会实时显示上下文窗口与输出速率。";
+    $("lv-list").innerHTML = `<div class="muted" style="padding:6px 0;">暂未扫描到近期会话。</div>`;
+    $("hud-title").textContent = "等待 Antigravity 会话";
+    $("hud-dot").className = "dot";
+    $("hud-rate").textContent = "– tok/s";
+    $("hud-model").textContent = "暂无活跃对话";
+    $("hud-ctx-txt").textContent = "0%";
+    $("hud-ctx-bar").style.width = "0%";
+    return;
+  }
+
+  let v = list.find(x => x.session_id === liveSel);
+  if (!v) { v = list[0]; liveSel = null; }
+  const p = Math.max(0, v.context_pct || 0);
+  const clamped = Math.min(100, p);
+
+  $("lv-title").textContent = v.title || "未命名会话";
+  $("lv-title").title = v.title || "";
+  $("lv-ws").textContent = (v.workspace ? v.workspace + " · " : "") + "会话 " + v.session_id.slice(0, 8);
+  $("lv-pct").textContent = pctTxt(p);
+  $("lv-ring").style.strokeDashoffset = (RING_C * (1 - clamped / 100)).toFixed(2);
+  $("lv-ring").setAttribute("stroke", ctxColor(p));
+  $("lv-tokens").textContent = `${fmt(v.context_tokens)} / ${fmt(v.context_limit)}`;
+  $("lv-left").textContent = `剩余空间约 ${Math.max(0, 100 - Math.round(p))}%`;
+  $("lv-model").textContent = v.model;
+  $("lv-dot").style.background = v.pool_group === "claude_gpt" ? "var(--amber)" : "var(--accent-2)";
+
+  $("lv-state").className = "badge " + (v.active ? "b-green" : "b-accent");
+  $("lv-state").textContent = v.pending_compaction ? "刚压缩" : v.running ? "运行中" : v.active ? "进行中" : ago(v.age_sec || 0);
+  $("lv-rate").textContent = v.output_rate ? v.output_rate.toFixed(1) : "–";
+  $("lv-ttft").textContent = v.ttft_sec ? v.ttft_sec.toFixed(2) : "–";
+  $("lv-cache").textContent = Math.round((v.session_cache_hit || 0) * 100) + "%";
+  $("lv-sess").textContent = `${v.session_steps || 0} 请求 · 当量 ${fmt(Math.round(v.session_effective || 0))}`;
+  spark($("lv-spark"), v.recent_rates);
+
+  const notes = [];
+  if (v.limit_source === "observed") notes.push(`100% ≈ 本机实测压缩点 ${fmt(v.context_limit)}（${v.limit_samples} 次样本）`);
+  else if (v.limit_source === "config") notes.push(`上限 ${fmt(v.context_limit)} 来自 config.json`);
+  else notes.push(`上限按默认 ${fmt(v.context_limit)} 估算（观测满 3 次自动压缩后切为实测值）`);
+  if (v.pending_compaction) notes.push(`刚从 ${fmt(v.compacted_from)} 压缩至约 ${fmt(v.context_tokens)}，下次回复后更新`);
+  else if (v.compactions > 0) notes.push(`已压缩 ${v.compactions} 次，最近在 ${fmt(v.compacted_from)}（${ago(Math.max(0, (Date.now() - new Date(v.last_compacted_at)) / 1000))}）`);
+  notes.push("辅助请求不计入上下文与速率");
+  $("lv-note").textContent = notes.join("；");
+
+  // Mini HUD sync
+  const isLive = !!(v.running || v.active);
+  $("hud-dot").className = "dot " + (isLive ? "ok pulse" : "");
+  $("hud-title").textContent = v.title || "未命名会话";
+  $("hud-rate").textContent = (v.output_rate ? v.output_rate.toFixed(1) : "–") + " tok/s";
+  $("hud-model").textContent = v.model;
+  $("hud-ctx-txt").textContent = `${fmt(v.context_tokens)} / ${fmt(v.context_limit)} (${pctTxt(p)})`;
+  $("hud-ctx-bar").style.width = clamped + "%";
+  $("hud-ctx-bar").style.background = ctxBarColor(p);
+
+  $("lv-list").innerHTML = list.map(x => {
+    const xp = Math.max(0, x.context_pct || 0);
+    const live = x.running || x.active;
+    return `<div class="sess-row${x.session_id === v.session_id ? " sel" : ""}" data-id="${esc(x.session_id)}">
+      <div class="sess-name">${live ? '<span class="dot ok pulse"></span>' : ""}<span style="overflow:hidden;text-overflow:ellipsis;">${esc(x.title || "未命名会话")}</span></div>
+      <div class="sess-right num"><div class="mini-bar"><div style="width:${Math.min(100, xp)}%; background:${ctxBarColor(xp)}"></div></div><span>${pctTxt(xp)}</span></div>
+      <div class="sess-sub">${x.workspace ? esc(x.workspace) + " · " : ""}${esc(x.model)}${x.compactions ? ` · 压缩 ${x.compactions} 次` : ""}</div>
+      <div class="sess-sub num" style="justify-self:end;">${x.output_rate ? Math.round(x.output_rate) + " tok/s · " : ""}${live ? "进行中" : ago(x.age_sec || 0)}</div>
+    </div>`;
+  }).join("");
+}
+
+$("lv-list").addEventListener("click", ev => {
+  const row = ev.target.closest(".sess-row");
+  if (!row) return;
+  liveSel = row.dataset.id === liveData[0]?.session_id ? null : row.dataset.id;
+  renderLive();
+});
+
+function shortPool(name) {
+  const ln = String(name || "").toLowerCase();
+  if (ln.includes("claude") || ln.includes("gpt")) return "Claude / GPT";
+  if (ln.includes("gemini")) return "Gemini";
+  return name;
+}
+
+function renderMiniHudQuotas(groups) {
+  const box = $("hud-quotas");
+  if (!groups || !groups.length) {
+    box.innerHTML = `<div class="hud-qcard muted" style="grid-column:span 2; text-align:center;">暂无 5h 额度采样</div>`;
+    return;
+  }
+  box.innerHTML = groups.slice(0, 2).map(g => {
+    const b5 = (g.buckets || []).find(b => b.window === "5h") || (g.buckets || [])[0];
+    const pct = b5 ? Math.round((b5.remaining_fraction || 0) * 100) : 0;
+    const col = pct <= 20 ? "var(--red)" : pct <= 45 ? "var(--amber)" : "var(--green)";
+    return `<div class="hud-qcard" title="${esc(g.name)} ${b5 ? esc(countdown(b5.reset_time)) : ""}">
+      <div style="display:flex; justify-content:space-between; align-items:center; font-size:11px; margin-bottom:4px;">
+        <span style="font-weight:600;">${esc(shortPool(g.name))}</span>
+        <span class="num" style="font-weight:700;">${pct}%</span>
+      </div>
+      <div class="bar" style="height:5px;"><div class="bar-fill" style="width:${pct}%; background:${col};"></div></div>
+    </div>`;
+  }).join("");
+}
+
+async function loadStatus() {
+  let d;
+  try {
+    const res = await fetch("/api/status");
+    d = await res.json();
+  } catch (_) { return; }
+
+  const showPair = !d.configured || !!window._showPair;
+  $("pair-card").classList.toggle("hidden", !showPair);
+  $("pair-cancel").classList.toggle("hidden", !d.configured);
+
+  const dot = $("conn-dot"), ctxt = $("conn-txt"), pill = $("conn-pill");
+  if (!d.configured) {
+    dot.className = "dot"; ctxt.textContent = "待绑定"; pill.title = "点击右上或设置绑定车队接入码";
+  } else if (d.server_online) {
+    dot.className = "dot ok"; ctxt.textContent = d.car_name || "在线";
+    pill.title = `${d.car_name || ""} · ${d.member_name || ""}` + (d.offline_queue_len > 0 ? `（待续传 ${d.offline_queue_len}）` : "");
+  } else {
+    dot.className = "dot" + (d.auth_error ? " err" : "");
+    ctxt.textContent = d.offline_queue_len > 0 ? `缓存 ${d.offline_queue_len}` : "离线中";
+    pill.title = d.last_error || "离线缓存中，恢复后自动续传";
+  }
+
+  $("st-car-info").textContent = d.configured ? `${d.car_name || "车队"} · ${d.member_name || "-"}` : "未绑定";
+
+  if (d.auth_error) {
+    $("auth-err").textContent = d.auth_error;
+    $("auth-err").classList.remove("hidden");
+  } else {
+    $("auth-err").classList.add("hidden");
+  }
+
+  // Quotas
+  let groups = [];
+  if (d.local_quota && d.local_quota.groups && d.local_quota.groups.length) {
+    $("quota-src").textContent = "本机 /usage 采样";
+    groups = d.local_quota.groups;
+  } else if (d.server_me && d.server_me.latest_quota && d.server_me.latest_quota.length) {
+    $("quota-src").textContent = "车队池子快照";
+    const byG = {};
+    d.server_me.latest_quota.forEach(q => {
+      byG[q.group_name] = byG[q.group_name] || { name: q.group_name, buckets: [] };
+      byG[q.group_name].buckets.push({ window: q.window, remaining_fraction: q.remaining_fraction, reset_time: q.reset_time });
+    });
+    groups = Object.values(byG);
+  } else {
+    $("quota-src").textContent = "等待采样";
+  }
+  latestQuotaGroups = groups;
+  renderMiniHudQuotas(groups);
+
+  const qbox = $("quota-box");
+  if (!groups.length) {
+    qbox.innerHTML = `<div class="muted" style="grid-column:span 2;">车队产生用量后，将自动显示 Gemini / Claude 5h 与周额度余量。</div>`;
+  } else {
+    qbox.innerHTML = groups.map(g => {
+      const rows = (g.buckets || []).map(b => {
+        const pct = Math.round((b.remaining_fraction || 0) * 100);
+        const col = pct <= 20 ? "var(--red)" : pct <= 45 ? "var(--amber)" : "var(--green)";
+        return `<div style="margin-top:8px;">
+          <div style="display:flex; justify-content:space-between; font-size:11.5px; margin-bottom:4px;">
+            <span class="dim">${esc(b.window)} 窗口</span>
+            <span class="num"><strong>${pct}%</strong> <span class="muted">${esc(countdown(b.reset_time))}</span></span>
+          </div>
+          <div class="bar"><div class="bar-fill" style="width:${pct}%; background:${col};"></div></div>
+        </div>`;
+      }).join("");
+      const rems = (g.buckets || []).map(b => (b.remaining_fraction || 0) * 100);
+      const minRem = rems.length ? Math.min(...rems) : null;
+      const lvl = minRem == null ? "" : minRem >= 50 ? `<span class="badge b-green">充裕</span>` : minRem >= 20 ? `<span class="badge b-amber">适中</span>` : `<span class="badge b-red">紧张</span>`;
+      return `<div class="subcard"><div style="display:flex; justify-content:space-between; align-items:center;"><strong>${esc(shortPool(g.name))}</strong>${lvl}</div>${rows}</div>`;
+    }).join("");
+  }
+
+  // Personal usage & pools
+  const sc = d.local_scan || {};
+  $("st-today").textContent = fmt(sc.TodayTokens);
+  $("st-week").textContent = fmt(sc.WeekTokens);
+  $("st-sess").textContent = String(sc.TotalSessions || 0);
+
+  const myQ = {};
+  (d.server_me?.my_quota || []).forEach(q => { myQ[q.canonical_group] = q; });
+  const pools = sc.Pools || {};
+  const label = cg => cg === "gemini" ? "Gemini" : cg === "claude_gpt" ? "Claude / GPT" : "其他";
+  const pct = v => (v > 0 && v < 0.1) ? "<0.1%" : (v || 0).toFixed(1) + "%";
+  const order = ["gemini", "claude_gpt", "other"].filter(cg => pools[cg] || myQ[cg]);
+  const calibrated = order.some(cg => myQ[cg]?.tokens_per_pct);
+  $("my-cal").textContent = !d.configured ? "单机计费当量" : calibrated ? "已按池校准" : "校准中";
+
+  $("my-pools").innerHTML = order.map(cg => {
+    const pu = pools[cg] || {};
+    const q = myQ[cg] || {};
+    const k = q.tokens_per_pct || 0;
+    const show = eff => k ? `<strong class="num">≈ ${pct(eff / k)}</strong> <span class="muted">周池</span>` : `<strong class="num">${fmt(Math.round(eff || 0))}</strong> <span class="muted">当量</span>`;
+    let week = "";
+    if (q.my_pct != null && q.weekly_used_pct != null) {
+      const usedW = Math.min(100, Math.max(0, q.weekly_used_pct));
+      const myW = Math.min(usedW, Math.max(0, q.my_pct));
+      week = `<div style="margin-top:8px; font-size:11.5px;" class="dim">本周：池已用 <strong class="num">${pct(q.weekly_used_pct)}</strong> · 我约 <strong class="num">${pct(q.my_pct)}</strong>`
+        + (q.my_share != null ? `（占上报 ${Math.round(q.my_share * 100)}%）` : "")
+        + (q.unattributed_pct != null && q.unattributed_pct > 1 ? `<span class="muted"> · 未归属 ${pct(q.unattributed_pct)}</span>` : "")
+        + `</div><div class="bar" style="margin-top:4px;" title="深色=我，浅色=池已用"><div style="height:100%; width:${usedW}%; background:rgba(99,102,241,0.35); border-radius:999px; position:relative;"><div class="bar-fill" style="position:absolute; left:0; top:0; width:${usedW ? (myW / usedW * 100) : 0}%; background:var(--accent-2);"></div></div></div>`;
+    } else if (q.my_share != null) {
+      week = `<div style="margin-top:8px; font-size:11.5px;" class="dim">本周占全家上报 <strong class="num">${Math.round(q.my_share * 100)}%</strong> <span class="muted">（校准完成后换算为 %）</span></div>`;
+    }
+    const mm = (q.my_models || []).slice(0, 4);
+    if (mm.length > 1 || (mm.length === 1 && mm[0].pct != null)) {
+      week += `<div class="muted" style="margin-top:6px;">模型：` + mm.map(m => `${esc(m.model)} ${m.pct != null ? pct(m.pct) : fmt(m.effective)}`).join(" · ") + `</div>`;
+    }
+    const measured = (q.model_factors || []).filter(f => f.status !== "list_price" && Math.abs(f.factor - 1) >= 0.1);
+    if (measured.length) {
+      week += `<div class="muted" style="margin-top:4px;">实测系数：` + measured.slice(0, 3).map(f => `${esc(f.model)} ×${f.factor.toFixed(2)}`).join(" · ") + `</div>`;
+    }
+    if (q.pricing_drift) {
+      const r = q.pricing_drift.ratio;
+      week += `<div style="margin-top:6px; font-size:11.5px; color:var(--amber);">⚠ 计费可能有变化：近 2 天掉额${r != null ? `为预测的 ${r.toFixed(2)}×` : "无对应记录"}${q.pricing_drift.main_model ? `（${esc(q.pricing_drift.main_model)}）` : ""}，正在自动校准。</div>`;
+    }
+    return `<div class="subcard" style="margin-bottom:8px;">
+      <div style="font-weight:700; margin-bottom:6px;">${label(cg)}</div>
+      <div class="grid-3">
+        <div><div class="muted">今天</div><div style="font-size:13.5px;">${show(pu.today_effective)}</div></div>
+        <div><div class="muted">近 5h</div><div style="font-size:13.5px;">${show(pu.last_5h_effective)}</div></div>
+        <div><div class="muted">近 7 天</div><div style="font-size:13.5px;">${show(pu.week_effective)}</div></div>
+      </div>${week}
+    </div>`;
+  }).join("") || `<div class="muted">本机近 7 天暂无 Antigravity 用量。</div>`;
+
+  // Model bars
+  const models = Object.entries(sc.model_effective || {}).map(([name, total]) => ({ name, total }))
+    .filter(m => m.total > 0).sort((a, b) => b.total - a.total);
+  const maxM = models[0]?.total || 1;
+  $("model-bars").innerHTML = models.slice(0, 5).map(m => {
+    const w = Math.max(4, Math.round((m.total / maxM) * 100));
+    return `<div style="margin-bottom:8px;">
+      <div style="display:flex; justify-content:space-between; font-size:12px; margin-bottom:3px;"><span>${esc(m.name)}</span><span class="num">${fmt(Math.round(m.total))}</span></div>
+      <div class="bar"><div class="bar-fill" style="width:${w}%; background:linear-gradient(90deg,var(--accent),var(--accent-2));"></div></div>
+    </div>`;
+  }).join("") || `<div class="muted">本机暂未扫描到 Antigravity 会话记录。</div>`;
+
+  // KV Cache & Share
+  const kv = Math.round((d.kv_hit_rate || 0) * 100);
+  $("kv-pct").textContent = kv + "%";
+  $("kv-bar").style.width = kv + "%";
+  $("kv-bar").style.background = kv >= 65 ? "var(--green)" : kv >= 35 ? "var(--amber)" : "var(--red)";
+  $("kv-tip").textContent = kv >= 65 ? "缓存复用良好，同会话迭代最省额度。"
+    : kv >= 35 ? "命中一般，减少中途重开对话可更省额度。"
+    : "命中偏低，建议连续提问而非频繁新建会话。";
+
+  const me = d.server_me?.me;
+  const qp = d.server_me?.quota_pool;
+  if (me) {
+    const exp = Math.round((me.expected_share || 0) * 100);
+    const act = Math.round((me.actual_share || 0) * 100);
+    const ratio = exp > 0 ? Math.min(100, Math.round((act / exp) * 100)) : 0;
+    $("share-text").textContent = `${act}% / ${exp}%`;
+    $("share-bar").style.width = ratio + "%";
+    $("share-bar").style.background = me.share_exceeded ? "var(--red)" : ratio > 85 ? "var(--amber)" : "var(--accent-2)";
+    if (qp) {
+      const delta = Number(qp.my_transfer_delta_pct || 0);
+      const base = Number(qp.my_base_pct || exp);
+      const dTxt = delta !== 0 ? `（基础 ${base.toFixed(1).replace(/\.0$/, "")}% ${delta > 0 ? "+" : ""}${delta.toFixed(1).replace(/\.0$/, "")}% 划转）` : "";
+      $("share-sub").textContent = `可用份额 ${exp}%${dTxt} · 本月公共池剩余 ${Number(qp.public_available_pct || 0).toFixed(1).replace(/\.0$/, "")}%`;
+    }
+  }
+
+  // Same-car transfer & public pool card
+  const tfCard = $("transfer-card");
+  if (d.configured && qp) {
+    tfCard.classList.remove("hidden");
+    $("tf-period").textContent = qp.period || "";
+    $("tf-pub-badge").textContent = `公共池 ${Number(qp.public_available_pct || 0).toFixed(1).replace(/\.0$/, "")}%`;
+    const mates = d.server_me?.carmates || [];
+    const sel = $("tf-member");
+    const prevVal = sel.value;
+    sel.innerHTML = mates.length
+      ? mates.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join("")
+      : `<option value="">暂无其他车友</option>`;
+    if (prevVal && mates.some(m => String(m.id) === prevVal)) sel.value = prevVal;
+
+    const items = qp.recent_transfers || [];
+    $("tf-list").innerHTML = items.slice(0, 6).map(t => {
+      const amt = `${Number(t.amount_pct || 0).toFixed(1).replace(/\.0$/, "")}%`;
+      const desc = t.kind === "transfer"
+        ? `${esc(t.from_member_name || "车友")} → ${esc(t.to_member_name || "车友")} <strong>${amt}</strong>`
+        : t.kind === "to_public"
+          ? `${esc(t.from_member_name || "车友")} 放入公共池 <strong>${amt}</strong>`
+          : `${esc(t.to_member_name || "车友")} 领取公共池 <strong>${amt}</strong>`;
+      return `<div class="pref-row" style="padding:5px 0; font-size:11.5px;">
+        <span>${desc}${t.note ? ` <span class="muted">(${esc(t.note)})</span>` : ""}</span>
+        <span class="muted num">${esc((t.created_at || "").slice(5, 16).replace("T", " "))}</span>
+      </div>`;
+    }).join("") || `<div class="muted" style="font-size:11.5px;">本月暂无划转记录，闲置份额可转给车友或放入公共池。</div>`;
+  } else {
+    tfCard.classList.add("hidden");
+  }
+
+  // Prefs & Status
+  $("pref-autostart").checked = !!d.autostart;
+  $("pref-over").checked = !!d.notify_over_quota;
+  $("pref-over-pct").value = d.over_quota_threshold_pct || 100;
+  $("pref-reset").checked = !!d.notify_reset;
+  $("st-last-sync").textContent = d.last_sync_at ? d.last_sync_at.replace("T", " ").slice(0, 19) + " UTC" : "尚未同步";
+  $("st-queue").textContent = `${d.offline_queue_len || 0} 条`;
+  $("st-queue").className = "badge num " + (d.offline_queue_len > 0 ? "b-amber" : "b-green");
+  $("st-hb").textContent = `${d.heartbeat_interval_sec || 300} 秒`;
+  $("st-err").textContent = d.last_error || "";
+  $("raw-json-pre").textContent = d.last_uploaded_json || "尚未执行上报（点击右上角同步后可查看完整载荷）";
+}
+
+// Event bindings
+$("pair-submit").addEventListener("click", async () => {
+  const code = $("invite-input").value.trim();
+  $("pair-msg").textContent = "正在绑定并验证连通性...";
+  const res = await fetch("/api/pair", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ invite_code: code })
+  });
+  const j = await res.json();
+  if (res.ok && j.ok) {
+    window._showPair = false;
+    $("invite-input").value = "";
+    $("pair-msg").textContent = "绑定成功！";
+    loadStatus();
+  } else {
+    $("pair-msg").textContent = j.error || "绑定失败";
+  }
+});
+$("pair-cancel").addEventListener("click", () => { window._showPair = false; loadStatus(); });
+$("rebind-btn").addEventListener("click", () => { window._showPair = !window._showPair; loadStatus(); });
+
+async function doSync(btn) {
+  btn.disabled = true;
+  btn.classList.add("spin");
+  try { await fetch("/api/sync", { method: "POST" }); } finally {
+    btn.disabled = false;
+    btn.classList.remove("spin");
+    loadStatus();
+    loadLive();
+  }
+}
+$("btn-sync").addEventListener("click", () => doSync($("btn-sync")));
+$("hud-sync").addEventListener("click", () => doSync($("hud-sync")));
+$("btn-compact").addEventListener("click", () => winAction("toggle_compact"));
+$("hud-expand").addEventListener("click", () => winAction("set_compact", { value: false }));
+$("btn-pin").addEventListener("click", () => winAction("toggle_topmost"));
+$("btn-theme").addEventListener("click", () => {
+  const cur = document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
+  applyTheme(cur === "light" ? "dark" : "light", true);
+});
+
+async function savePrefs() {
+  await fetch("/api/prefs", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      autostart: $("pref-autostart").checked,
+      notify_over_quota: $("pref-over").checked,
+      over_quota_threshold_pct: Number($("pref-over-pct").value) || 100,
+      notify_reset: $("pref-reset").checked
+    })
+  });
+  loadStatus();
+}
+["pref-autostart", "pref-over", "pref-over-pct", "pref-reset"].forEach(id => $(id).addEventListener("change", savePrefs));
+$("toggle-json-btn").addEventListener("click", () => $("raw-json-pre").classList.toggle("hidden"));
+$("copy-json-btn").addEventListener("click", async () => {
+  const txt = $("raw-json-pre").textContent || "";
+  try {
+    await navigator.clipboard.writeText(txt);
+    $("copy-json-btn").textContent = "已复制";
+    setTimeout(() => { $("copy-json-btn").textContent = "复制 JSON"; }, 1400);
+  } catch (_) {}
+});
+
+// Same-car transfer controls
+let tfAction = "transfer";
+document.querySelectorAll(".seg-btn[data-tf]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    tfAction = btn.dataset.tf;
+    document.querySelectorAll(".seg-btn[data-tf]").forEach(b => b.classList.toggle("active", b === btn));
+    $("tf-member-wrap").classList.toggle("hidden", tfAction !== "transfer");
+    $("tf-submit").textContent = tfAction === "transfer" ? "确认划转" : tfAction === "to_public" ? "放入公共池" : "确认领取";
+    $("tf-msg").textContent = "";
+  });
+});
+$("tf-submit").addEventListener("click", async () => {
+  const amt = Number($("tf-amount").value);
+  const toId = Number($("tf-member").value || 0);
+  if (!amt || amt <= 0) { $("tf-msg").textContent = "请输入大于 0 的份额百分比"; return; }
+  if (tfAction === "transfer" && !toId) { $("tf-msg").textContent = "暂无可划转的同车成员"; return; }
+  $("tf-submit").disabled = true;
+  $("tf-msg").textContent = "正在提交...";
+  try {
+    const r = await fetch("/api/transfer", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: tfAction,
+        to_member_id: toId,
+        amount_pct: amt,
+        note: $("tf-note").value.trim()
+      })
+    });
+    const j = await r.json();
+    if (r.ok && j.ok) {
+      $("tf-note").value = "";
+      $("tf-msg").style.color = "var(--green)";
+      $("tf-msg").textContent = "操作成功！本月额度份额已更新。";
+      loadStatus();
+    } else {
+      $("tf-msg").style.color = "var(--red)";
+      $("tf-msg").textContent = j.error || "操作失败";
+    }
+  } catch (_) {
+    $("tf-msg").style.color = "var(--red)";
+    $("tf-msg").textContent = "请求失败";
+  } finally {
+    $("tf-submit").disabled = false;
+  }
+});
+
+// Self-updater controls
+let updTimer = null;
+function renderUpdateStatus(st) {
+  if (!st) return;
+  $("upd-cur").textContent = st.current_version || "v1.0.0";
+  $("upd-repo").textContent = st.repo || "";
+  const lc = st.last_check;
+  const busy = st.state === "downloading" || st.state === "verifying" || st.state === "restarting";
+  $("upd-check-btn").disabled = busy || st.state === "checking";
+  $("upd-apply-btn").disabled = busy;
+
+  const pill = $("btn-update-pill");
+  if (lc && lc.has_update && lc.latest_version) {
+    pill.textContent = "↑ " + lc.latest_version;
+    pill.classList.remove("hidden");
+    $("upd-apply-btn").classList.remove("hidden");
+    $("upd-badge").className = "badge b-green num";
+    $("upd-badge").textContent = "可升级 " + lc.latest_version;
+    $("upd-sub").textContent = `发现新版本 ${lc.latest_version}` + (lc.asset_size ? `（${(lc.asset_size / 1048576).toFixed(1)} MB）` : "");
+    if (lc.release_notes) {
+      $("upd-notes").textContent = lc.release_notes;
+      $("upd-notes").classList.remove("hidden");
+    }
+  } else {
+    pill.classList.add("hidden");
+    $("upd-apply-btn").classList.add("hidden");
+    $("upd-badge").className = "badge b-accent num";
+    $("upd-badge").textContent = st.current_version || "v1.0.0";
+    $("upd-notes").classList.add("hidden");
+    if (lc) {
+      $("upd-sub").textContent = `已是最新版本（最新 ${lc.latest_version || st.current_version}）`;
+    }
+  }
+
+  const pw = $("upd-prog-wrap");
+  if (busy) {
+    pw.classList.remove("hidden");
+    const tot = Number(st.total || 0), dl = Number(st.downloaded || 0);
+    const pct = tot > 0 ? Math.min(100, Math.round(dl / tot * 100)) : 0;
+    $("upd-prog-bar").style.width = (st.state === "verifying" || st.state === "restarting" ? 100 : pct) + "%";
+    if (st.state === "downloading") {
+      $("upd-prog-label").textContent = "正在下载新版本...";
+      $("upd-prog-txt").textContent = tot > 0 ? `${pct}% (${(dl / 1048576).toFixed(1)}/${(tot / 1048576).toFixed(1)} MB)` : `${(dl / 1048576).toFixed(1)} MB`;
+    } else if (st.state === "verifying") {
+      $("upd-prog-label").textContent = "正在校验 SHA256 与文件头...";
+      $("upd-prog-txt").textContent = "100%";
+    } else {
+      $("upd-prog-label").textContent = "升级完成，正在重启为新版本...";
+      $("upd-prog-txt").textContent = "重启中";
+    }
+  } else {
+    pw.classList.add("hidden");
+  }
+
+  if (st.last_error) {
+    $("upd-err").textContent = st.last_error;
+    $("upd-err").classList.remove("hidden");
+  } else {
+    $("upd-err").classList.add("hidden");
+  }
+
+  if (busy && !updTimer) {
+    updTimer = setInterval(loadUpdate, 400);
+  } else if (!busy && updTimer) {
+    clearInterval(updTimer);
+    updTimer = null;
+  }
+}
+
+async function loadUpdate() {
+  try {
+    const r = await fetch("/api/update");
+    if (r.ok) renderUpdateStatus(await r.json());
+  } catch (_) {}
+}
+
+$("btn-update-pill").addEventListener("click", () => {
+  window.__openTab("settings");
+  $("upd-card").scrollIntoView({ behavior: "smooth", block: "nearest" });
+});
+
+$("upd-check-btn").addEventListener("click", async () => {
+  $("upd-check-btn").disabled = true;
+  $("upd-sub").textContent = "正在检查 GitHub Releases...";
+  try {
+    const r = await fetch("/api/update/check", { method: "POST" });
+    const j = await r.json();
+    if (j.status) renderUpdateStatus(j.status);
+    if (!j.ok && j.error) {
+      $("upd-err").textContent = j.error;
+      $("upd-err").classList.remove("hidden");
+    }
+  } finally {
+    $("upd-check-btn").disabled = false;
+  }
+});
+
+$("upd-apply-btn").addEventListener("click", async () => {
+  $("upd-apply-btn").disabled = true;
+  const r = await fetch("/api/update/apply", { method: "POST" });
+  const j = await r.json();
+  if (j.status) renderUpdateStatus(j.status);
+  loadUpdate();
+});
+
+// Init
+(function init() {
+  let saved = "dark";
+  try { saved = localStorage.getItem("agy_theme") || "dark"; } catch (_) {}
+  applyTheme(saved, saved !== "dark");
+  loadWinState();
+  loadStatus();
+  loadLive();
+  loadUpdate();
+  setInterval(loadStatus, 15000);
+  setInterval(loadLive, 3000);
+  setInterval(loadUpdate, 60000);
+})();
+</script>
+</body>
+</html>

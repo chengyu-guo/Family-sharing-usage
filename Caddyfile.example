@@ -1,0 +1,5 @@
+# 将此文件复制为 Caddyfile 并替换为你的域名
+# 然后运行：docker compose --profile caddy up -d
+usage.example.com {
+    reverse_proxy monitor:8080
+}

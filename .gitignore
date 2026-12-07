@@ -1,0 +1,16 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env
+data/
+caddy_data/
+caddy_config/
+Caddyfile
+dist/
+build/
+*.exe
+*.db
+*.db-wal
+*.db-shm
+.pytest_cache/
