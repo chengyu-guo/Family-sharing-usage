@@ -1,0 +1,26 @@
+# Antigravity 额度小助手（Go 版）systemd 用户单元，适用于纯命令行 Linux。
+# 安装：cp 到 ~/.config/systemd/user/ 后
+#   systemctl --user daemon-reload && systemctl --user enable --now agy-helper
+# 先执行一次 `agy-helper -pair AGY-xxx` 完成绑定。
+[Unit]
+Description=Antigravity usage helper (headless)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/agy-helper -headless -quota never
+Restart=on-failure
+RestartSec=30
+# 加固：家目录只读（可读 ~/.gemini），仅放行写入 ~/.agy-helper
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=-%h/.agy-helper
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+
+[Install]
+WantedBy=default.target

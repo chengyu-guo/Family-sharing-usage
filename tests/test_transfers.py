@@ -99,7 +99,8 @@ def test_same_car_transfer_and_public_pool_lifecycle(server_client):
         json={"car_id": other_car["id"], "name": "Outsider", "role": "member"},
     ).json()
 
-    # Baseline: 4 equal members => 25% each. Bob uses ~40% of car usage and gets share_exceeded=True.
+    # Baseline: 4 equal members => 25% each. Bob has ~40% of the car's tokens, but without quota snapshots
+    # there is no pool total to compare against, so nobody is flagged (share is judged against the pool).
     assert _report_usage(server_client, alice["token"], "s-a", 30_000, 2_000).status_code == 200
     assert _report_usage(server_client, bob["token"], "s-b", 40_000, 4_000).status_code == 200
     assert _report_usage(server_client, carol["token"], "s-c", 20_000, 1_000).status_code == 200
@@ -107,9 +108,11 @@ def test_same_car_transfer_and_public_pool_lifecycle(server_client):
 
     bob_before = server_client.get("/api/me", headers={"Authorization": f"Bearer {bob['token']}"}).json()
     assert bob_before["me"]["expected_share"] == 0.25
-    assert bob_before["me"]["share_exceeded"] is True
+    assert bob_before["me"]["share_exceeded"] is False
+    assert bob_before["me"]["share_status"] == "no_quota"
+    assert bob_before["me"]["actual_share"] is None
 
-    # 1. Alice transfers 15% directly to Bob -> Bob expected_share becomes 40%, no longer share_exceeded!
+    # 1. Alice transfers 15% directly to Bob -> Bob expected_share becomes 40%
     tf1 = server_client.post(
         "/api/me/transfers",
         headers={"Authorization": f"Bearer {alice['token']}"},

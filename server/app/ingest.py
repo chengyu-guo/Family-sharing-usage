@@ -25,7 +25,12 @@ def ingest_report(
     member_id = int(member_ctx["id"])
     car_id = int(member_ctx["car_id"])
     now_iso = utc_now_iso()
-    report_dt = parse_iso_ts(payload.reported_at) or parse_iso_ts(now_iso)
+    now_dt = parse_iso_ts(now_iso)
+    report_dt = parse_iso_ts(payload.reported_at) or now_dt
+    # Never accept a client time later than the server's: a client clock that runs ahead would show
+    # "-3427 秒前" and keep the member online (and its quota snapshots in the future) for too long.
+    if report_dt and now_dt and report_dt > now_dt:
+        report_dt = now_dt
     report_ts = report_dt.isoformat().replace("+00:00", "Z") if report_dt else now_iso
 
     hostname = (payload.machine or "").strip()
@@ -118,12 +123,12 @@ def ingest_report(
     conn.execute(
         """
         UPDATE members
-        SET last_seen = CASE WHEN last_seen IS NULL OR ? > last_seen THEN ? ELSE last_seen END,
+        SET last_seen = CASE WHEN last_seen IS NULL OR ? > last_seen OR last_seen > ? THEN ? ELSE last_seen END,
             last_machine = CASE WHEN ? != '' THEN ? ELSE last_machine END,
             last_account_email = CASE WHEN ? != '' THEN ? ELSE last_account_email END
         WHERE id = ?
         """,
-        (report_ts, report_ts, hostname, hostname, account_email, account_email, member_id),
+        (report_ts, now_iso, report_ts, hostname, hostname, account_email, account_email, member_id),
     )
 
     conn.execute(
@@ -329,6 +334,8 @@ def ingest_report(
     quota_rows = 0
     if payload.quota is not None:
         sampled_dt = parse_iso_ts(payload.quota.sampled_at)
+        if sampled_dt and now_dt and sampled_dt > now_dt:
+            sampled_dt = now_dt
         snap_ts = sampled_dt.isoformat().replace("+00:00", "Z") if sampled_dt else report_ts
         raw_quota_json = json.dumps(payload.quota.model_dump(), ensure_ascii=False)
         prompt_credits = payload.quota.credits.prompt_available if payload.quota.credits else None

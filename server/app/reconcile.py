@@ -307,6 +307,9 @@ DRIFT_SPREAD_MULT = 2.5
 DRIFT_ONE_MODEL_SHARE = 0.6  # when one model carries this much of the recent cost, the change is put on it
 DRIFT_MIN_CHUNKS = 3
 DRIFT_SAME_DIR = 0.6  # share of recent chunks that must deviate the same way (a one-off unreported burst doesn't)
+SILENT_EFF_MAX = 5_000  # a window with less reported usage than this counts as "nobody reported anything"
+SILENT_DROP_MIN = 0.002  # ...and a drop of at least 0.2% in it is flagged (small, steady unreported use adds up)
+UNEXPLAINED_CUM_MIN = 0.01  # 1% of the pool unexplained over the period raises one anomaly per pool per day
 
 
 def _reset_changed(a: str | None, b: str | None) -> bool:
@@ -347,6 +350,94 @@ def _load_quota_series(conn: sqlite3.Connection, car_id: int, since_iso: str) ->
             series.append((dt, s))
         out[cg] = {"group_name": chosen[-1]["group_name"], "window": chosen[0]["window_name"], "series": series}
     return out
+
+
+# Personal share check (rolling 7 days): a member is over when the pool percentage they used in the last
+# 7 days exceeds their share of the pool total over those 7 days. The weekly pool grants 100% per 7 days;
+# a regular weekly reset just renews that rate and adds nothing. A reset before its announced time, or a
+# refill without a reset, hands back extra quota, so that amount is added to the 7-day total.
+SHARE_WINDOW_DAYS = 7
+EARLY_RESET_GRACE_SEC = 900  # a reset within this long of its announced time is a regular one
+
+
+def pool_capacity_7d(conn: sqlite3.Connection, car_id: int, now: datetime) -> dict[str, dict[str, Any]]:
+    """canonical_group -> {capacity_pct, bonus_pct, events} for the weekly pools of the last 7 days."""
+    since = now - timedelta(days=SHARE_WINDOW_DAYS)
+    out: dict[str, dict[str, Any]] = {}
+    for cg, info in _load_quota_series(conn, car_id, _iso(since - timedelta(days=1))).items():
+        if info["window"] != "weekly":
+            continue
+        events: list[dict[str, Any]] = []
+        series = info["series"]
+        for (dt1, s1), (dt2, s2) in zip(series, series[1:]):
+            if dt2 <= since or dt2 > now:
+                continue
+            r1, r2 = float(s1["remaining_fraction"]), float(s2["remaining_fraction"])
+            old_reset = parse_iso_ts(s1["reset_time"])
+            if old_reset is None:
+                continue  # can't tell a scheduled reset from a bonus one: count nothing extra
+            if _reset_changed(s1["reset_time"], s2["reset_time"]):
+                if old_reset <= dt2 + timedelta(seconds=EARLY_RESET_GRACE_SEC):
+                    continue  # regular weekly reset
+                refill, kind = max(0.0, 1.0 - r1), "early_reset"  # an early reset refills the pool to 100%
+            elif r2 - r1 > 0.005:
+                refill, kind = r2 - r1, "refill"
+            else:
+                continue
+            if refill > 0:
+                events.append({"ts": s2["ts"], "kind": kind, "refill_pct": round(refill * 100.0, 2)})
+        bonus = sum(e["refill_pct"] for e in events)
+        out[cg] = {"capacity_pct": round(100.0 + bonus, 2), "bonus_pct": round(bonus, 2), "events": events}
+    return out
+
+
+def member_pool_usage_7d(
+    conn: sqlite3.Connection, member_ids: list[int], calibration: dict[str, Any], now: datetime
+) -> dict[int, dict[str, float]]:
+    """member_id -> {canonical_group: calibrated effective tokens in the last 7 days}."""
+    out: dict[int, dict[str, float]] = {}
+    since = now - timedelta(days=SHARE_WINDOW_DAYS)
+    for mid, dt, pool, fam, p, o, c, t in _usage_rows(conn, member_ids, _iso(since)):
+        if dt > now:
+            continue
+        eff = calibrated_effective(calibration, fam, pool, p, o, c, t, at=dt)
+        out.setdefault(mid, {})[pool] = out.setdefault(mid, {}).get(pool, 0.0) + eff
+    return out
+
+
+def member_share_7d(
+    expected_share: float,
+    member_eff: dict[str, float],
+    calibration: dict[str, Any],
+    capacity: dict[str, dict[str, Any]],
+    pool_modes: dict[str, Any],
+) -> dict[str, Any]:
+    """Per shared pool: pool % used in 7 days vs expected share of the 7-day total."""
+    pools: dict[str, dict[str, Any]] = {}
+    for cg, cal in sorted(calibration.items()):
+        if pool_modes.get(cg, {}).get("effective_mode") == "per_member":
+            continue  # everyone has their own pool: nothing to share
+        cap = capacity.get(cg) or {"capacity_pct": 100.0, "bonus_pct": 0.0, "events": []}
+        k = cal.get("tokens_per_pct") if cal.get("status") == "ok" else None
+        eff = float(member_eff.get(cg, 0.0))
+        used = eff / k if k else None
+        allowance = expected_share * float(cap["capacity_pct"])
+        pools[cg] = {
+            "group_name": cal.get("group_name") or cg,
+            "effective_tokens": int(eff),
+            "used_pct": round(used, 2) if used is not None else None,
+            "capacity_pct": cap["capacity_pct"],
+            "bonus_pct": cap["bonus_pct"],
+            "allowance_pct": round(allowance, 2),
+            "exceeded": bool(used is not None and expected_share > 0 and used > allowance),
+        }
+    measured = [v for v in pools.values() if v["used_pct"] is not None]
+    return {
+        "status": "ok" if measured else ("uncalibrated" if pools else "no_quota"),
+        "actual_share": round(max(v["used_pct"] / v["capacity_pct"] for v in measured), 4) if measured else None,
+        "exceeded": any(v["exceeded"] for v in measured),
+        "pools": pools,
+    }
 
 
 def _usage_rows(
@@ -791,11 +882,14 @@ def reconcile_car(
     members = [
         dict(r)
         for r in conn.execute(
-            "SELECT id, name, role FROM members WHERE car_id = ? AND active = 1 ORDER BY id", (car_id,)
+            "SELECT id, name, role, last_seen FROM members WHERE car_id = ? AND active = 1 ORDER BY id", (car_id,)
         ).fetchall()
     ]
     member_map = {int(m["id"]): m for m in members}
     member_ids = list(member_map.keys())
+    # Coverage for calibration: members who never connected a helper can't be "online", so they would keep
+    # every window from counting as clean forever. Their usage (web / IDE) shows up as unattributed instead.
+    coverage_ids = [mid for mid in member_ids if member_map[mid].get("last_seen")]
 
     hb_by_member: dict[int, list[datetime]] = {}
     for h in conn.execute(
@@ -819,9 +913,14 @@ def reconcile_car(
 
     for cg, info in series_by_group.items():
         group_label = pool_modes.get(cg, {}).get("display_name") or info["group_name"]
-        windows = _build_windows(info["series"], usage_by_pool.get(cg, []), hb_by_member, member_ids, hb_pad_sec)
+        windows = _build_windows(info["series"], usage_by_pool.get(cg, []), hb_by_member, coverage_ids, hb_pad_sec)
         cal = fit_calibration(windows, now)
-        calibration[cg] = {**cal, "window": info["window"], "group_name": group_label}
+        calibration[cg] = {
+            **cal,
+            "window": info["window"],
+            "group_name": group_label,
+            "never_connected": [member_map[m]["name"] for m in member_ids if m not in coverage_ids],
+        }
         _apply_factors(windows, _factor_map(cal["models"]))
         k = cal["tokens_per_pct"]
         drift = cal["drift"]
@@ -884,6 +983,9 @@ def reconcile_car(
             "members": member_rows,
         }
 
+        unexplained_sum = 0.0
+        unexplained_windows = 0
+        unexplained_offline: set[str] = set()
         for w in period:
             drop = w["drop"]
             total_eff = w["total_eff"]
@@ -892,7 +994,8 @@ def reconcile_car(
             expected = (total_eff / k) / 100.0 if k else None
             level = None
             reason = ""
-            if drop >= max(0.03, tolerance) and total_eff < 5_000:
+            silent = total_eff < SILENT_EFF_MAX
+            if drop >= max(0.03, tolerance) and silent:
                 level = "high"
                 reason = f"额度下降 {drop*100:.1f}%，但同窗口内几乎没有上报用量（{int(total_eff):,} 等效 tokens）"
             elif expected is not None and (drop - expected) > tolerance:
@@ -901,7 +1004,15 @@ def reconcile_car(
                     f"额度下降 {drop*100:.1f}%，按校准上报用量只对应 {expected*100:.1f}%"
                     f"（差额 {(drop - expected)*100:.1f}%）"
                 )
+            elif drop >= SILENT_DROP_MIN and silent:
+                level = "low"
+                reason = f"额度下降 {drop*100:.1f}%，同窗口内没有任何上报用量（没装助手的设备、网页版或 IDE 在用）"
             offline_names = [member_map[m]["name"] for m in member_ids if m not in w["online"]]
+            unexplained = drop if silent else (max(0.0, drop - expected) if expected is not None else 0.0)
+            if unexplained > 0:
+                unexplained_sum += unexplained
+                unexplained_windows += 1
+                unexplained_offline.update(offline_names)
             entry = {
                 "canonical_group": cg,
                 "group_name": group_label,
@@ -915,7 +1026,7 @@ def reconcile_car(
                 "reported_effective_tokens": int(total_eff),
                 "expected_drop_fraction": round(expected, 4) if expected is not None else None,
                 "unattributed_drop": round(drop - expected, 4) if expected is not None else None,
-                "coverage_complete": w["all_online"],
+                "coverage_complete": w["all_online"] and len(coverage_ids) == len(member_ids),
                 "offline_members": offline_names,
                 "anomaly_level": level,
                 "anomaly_reason": reason,
@@ -931,7 +1042,7 @@ def reconcile_car(
             windows_report.append(entry)
             if level:
                 flagged_windows.append(entry)
-                if persist:
+                if persist and level != "low":  # small silent drops are reported once per day in aggregate below
                     _upsert_anomaly(
                         conn,
                         car_id=car_id,
@@ -953,6 +1064,29 @@ def reconcile_car(
                             "alert_copy": entry["alert_copy"],
                         },
                     )
+
+        attribution[cg]["unexplained_drop"] = round(unexplained_sum, 5)
+        if persist and unexplained_sum >= UNEXPLAINED_CUM_MIN:
+            who = "、".join(sorted(unexplained_offline))
+            _upsert_anomaly(
+                conn,
+                car_id=car_id,
+                member_id=None,
+                dedupe_key=f"unexplained:{car_id}:{cg}:{now.strftime('%Y-%m-%d')}",
+                kind="unreported_drop",
+                severity="high" if unexplained_sum >= 0.05 else "medium",
+                ts=_iso(now),
+                window_start=_iso(since_period),
+                window_end=_iso(now),
+                group_name=group_label,
+                drop_fraction=round(unexplained_sum, 4),
+                summary=(
+                    f"{group_label} 近 {hours} 小时有 {unexplained_windows} 个时间窗的掉额找不到上报用量，"
+                    f"累计 {unexplained_sum*100:.1f}%"
+                    + (f"；这些时段助手不在线：{who}" if who else "")
+                ),
+                details={"windows": unexplained_windows, "offline_members": sorted(unexplained_offline)},
+            )
 
     windows_report.sort(key=lambda x: x["window_end"], reverse=True)
     flagged_windows.sort(key=lambda x: x["window_end"], reverse=True)
@@ -1107,7 +1241,6 @@ def compute_car_summary(conn: sqlite3.Connection, car: dict[str, Any], days: int
             anomalies_by_member.setdefault(int(an["member_id"]), []).append(an)
 
     member_cards: list[dict[str, Any]] = []
-    car_period_eff_total = 0.0
 
     # First compute per-member stats
     temp_stats: list[tuple[dict[str, Any], dict[str, Any]]] = []
@@ -1163,7 +1296,7 @@ def compute_car_summary(conn: sqlite3.Connection, car: dict[str, Any], days: int
                 today["total"] += tot
                 today["effective"] += eff
 
-        car_period_eff_total += period["effective"]
+
         temp_stats.append(
             (
                 m,
@@ -1178,6 +1311,8 @@ def compute_car_summary(conn: sqlite3.Connection, car: dict[str, Any], days: int
         )
 
     quota_pool = compute_car_quota_pool(conn, car, members)
+    capacity_7d = pool_capacity_7d(conn, car_id, now_dt)
+    usage_7d = member_pool_usage_7d(conn, member_ids, rec["calibration"], now_dt)
     online_count = 0
     for m, st in temp_stats:
         mid = int(m["id"])
@@ -1192,13 +1327,15 @@ def compute_car_summary(conn: sqlite3.Connection, car: dict[str, Any], days: int
         pool_entry = quota_pool["by_member"].get(mid)
         transfer_delta_pct = float(pool_entry["delta_pct"]) if pool_entry else 0.0
         expected_share = max(0.0, round(pool_entry["effective_pct"] / 100.0, 4)) if pool_entry else round(base_share, 4)
-        actual_share = (st["period"]["effective"] / car_period_eff_total) if car_period_eff_total > 0 else 0.0
-        share_exceeded = bool(
-            expected_share > 0
-            and car_period_eff_total >= 50_000
-            and actual_share > expected_share * 1.25
-            and (actual_share - expected_share) >= 0.08
+        share = member_share_7d(
+            expected_share if int(m["active"]) == 1 else 0.0,
+            usage_7d.get(mid, {}),
+            rec["calibration"],
+            capacity_7d,
+            pool_modes,
         )
+        actual_share = share["actual_share"]  # max over pools of (7-day pool % used / 7-day pool total)
+        share_exceeded = share["exceeded"]
 
         flags: list[str] = []
         if int(m["active"]) == 1 and not is_online and car.get("car_type") != "web":
@@ -1232,8 +1369,10 @@ def compute_car_summary(conn: sqlite3.Connection, car: dict[str, Any], days: int
                 "base_share": round(base_share, 4),
                 "transfer_delta_pct": round(transfer_delta_pct, 2),
                 "expected_share": round(expected_share, 4),
-                "actual_share": round(actual_share, 4),
+                "actual_share": actual_share,
                 "share_exceeded": share_exceeded,
+                "share_status": share["status"],
+                "share_7d": share["pools"],
                 "quota": snaps_by_member.get(mid, []),
                 "pool_estimate": pool_estimate_by_member.get(mid, {}),
                 "flags": flags,
@@ -1296,6 +1435,7 @@ def compute_car_summary(conn: sqlite3.Connection, car: dict[str, Any], days: int
         "pool_history": pool_history[-600:],
         "calibration": rec["calibration"],
         "attribution": rec["attribution"],
+        "pool_capacity_7d": capacity_7d,
         "quota_pool": {
             "period": quota_pool["period"],
             "public_available_pct": quota_pool["public_available_pct"],
@@ -1333,6 +1473,8 @@ def compute_member_pool_view(
     calibration = summary.get("calibration") or {}
     active_ids = [int(m["id"]) for m in summary.get("members", []) if m.get("active")]
     ids = sorted(set(active_ids) | {int(member_id)})
+    my_card = next((m for m in summary.get("members", []) if int(m["id"]) == int(member_id)), None) or {}
+    my_share_7d = my_card.get("share_7d") or {}
 
     by_cg: dict[str, dict[str, dict[str, Any]]] = {}
     for q in summary.get("latest_quota", []):
@@ -1381,6 +1523,11 @@ def compute_member_pool_view(
                 "my_pct": my_pct,
                 "family_pct": fam_pct,
                 "unattributed_pct": round(used_pct - fam_pct, 2) if (used_pct is not None and fam_pct is not None) else None,
+                # Personal share check over the rolling 7 days (what 份额超限 is judged on)
+                "share_7d_used_pct": (my_share_7d.get(cg) or {}).get("used_pct"),
+                "share_7d_allowance_pct": (my_share_7d.get(cg) or {}).get("allowance_pct"),
+                "share_7d_capacity_pct": (my_share_7d.get(cg) or {}).get("capacity_pct"),
+                "share_7d_exceeded": bool((my_share_7d.get(cg) or {}).get("exceeded")),
                 "my_models": [
                     {"model": m or "未分模型", "effective": int(e), "pct": round(e / k, 2) if k else None}
                     for m, e in sorted(my_models.items(), key=lambda kv: -kv[1])

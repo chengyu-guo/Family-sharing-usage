@@ -504,7 +504,7 @@
             <span id="share-text" class="num muted">等待同步</span>
           </div>
           <div class="bar"><div id="share-bar" class="bar-fill" style="width:0%; background:var(--accent);"></div></div>
-          <div id="share-sub" class="muted" style="margin-top:8px; line-height:1.45;">近 7 天相对车队应得份额的占用进度，仅本机可见。</div>
+          <div id="share-sub" class="muted" style="margin-top:8px; line-height:1.45;">近 7 天用掉的池子额度占 7 天总额度的比例（提前重置补回的额度另计），对比应得份额，仅本机可见。</div>
         </div>
       </div>
 
@@ -1058,9 +1058,10 @@ async function loadStatus() {
   const qp = d.server_me?.quota_pool;
   if (me) {
     const exp = Math.round((me.expected_share || 0) * 100);
-    const act = Math.round((me.actual_share || 0) * 100);
-    const ratio = exp > 0 ? Math.min(100, Math.round((act / exp) * 100)) : 0;
-    $("share-text").textContent = `${act}% / ${exp}%`;
+    const hasAct = me.actual_share != null;
+    const act = hasAct ? Math.round(me.actual_share * 1000) / 10 : 0;
+    const ratio = hasAct && exp > 0 ? Math.min(100, Math.round((act / exp) * 100)) : 0;
+    $("share-text").textContent = hasAct ? `${act}% / ${exp}%` : (me.share_status === "uncalibrated" ? `校准中 / ${exp}%` : `— / ${exp}%`);
     $("share-bar").style.width = ratio + "%";
     $("share-bar").style.background = me.share_exceeded ? "var(--red)" : ratio > 85 ? "var(--amber)" : "var(--accent-2)";
     if (qp) {

@@ -112,3 +112,36 @@ func TestEvaluatePersonalOverQuota(t *testing.T) {
 		t.Fatalf("expected 1 alert on next UTC day, got %v", alerts)
 	}
 }
+
+func TestEvaluatePersonalOverQuota7d(t *testing.T) {
+	now := time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
+	cfg := config.DefaultConfig()
+	cfg.NotifyOverQuota = true
+	cfg.OverQuotaThresholdPct = 100
+	notified := map[string]string{}
+	st := func(used, allowance float64) *ServerSelfStatus {
+		return &ServerSelfStatus{
+			Me: map[string]any{"expected_share": 0.25, "share_exceeded": used > allowance},
+			MyQuota: []MyPoolQuota{{
+				CanonicalGroup:      "gemini",
+				WindowStart:         now.Format(time.RFC3339), // rolling: changes every call, must not re-alert
+				MyPct:               floatPtr(1),              // since-reset view says fine; the 7-day check wins
+				Share7dUsedPct:      floatPtr(used),
+				Share7dAllowancePct: floatPtr(allowance),
+			}},
+		}
+	}
+	if got := evaluatePersonalOverQuota(st(30, 25), cfg, notified, now); len(got) != 1 {
+		t.Fatalf("expected 1 alert at 30%% of a 25%% allowance, got %v", got)
+	}
+	if got := evaluatePersonalOverQuota(st(31, 25), cfg, notified, now.Add(time.Hour)); len(got) != 0 {
+		t.Fatalf("expected no repeat alert while still over, got %v", got)
+	}
+	// An early reset raises the 7-day total (allowance 32.5%): back under, then over again -> alerts again.
+	if got := evaluatePersonalOverQuota(st(28, 32.5), cfg, notified, now.Add(2*time.Hour)); len(got) != 0 {
+		t.Fatalf("expected 0 alerts under the raised allowance, got %v", got)
+	}
+	if got := evaluatePersonalOverQuota(st(33, 32.5), cfg, notified, now.Add(3*time.Hour)); len(got) != 1 {
+		t.Fatalf("expected a new alert after dropping below and exceeding again, got %v", got)
+	}
+}

@@ -54,6 +54,10 @@ type MyPoolQuota struct {
 	MyPct              *float64 `json:"my_pct"`
 	FamilyPct          *float64 `json:"family_pct"`
 	UnattributedPct    *float64 `json:"unattributed_pct"`
+	// Rolling 7-day share check from the server: pool % I used vs my share of the 7-day pool total.
+	Share7dUsedPct      *float64 `json:"share_7d_used_pct"`
+	Share7dAllowancePct *float64 `json:"share_7d_allowance_pct"`
+	Share7dCapacityPct  *float64 `json:"share_7d_capacity_pct"`
 	// Per-model split of my usage this window, and the server's measured cost factor per model.
 	MyModels     []MyModelUsage `json:"my_models"`
 	ModelFactors []ModelFactor  `json:"model_factors"`
@@ -735,6 +739,27 @@ func evaluatePersonalOverQuota(selfSt *ServerSelfStatus, cfg *config.Config, not
 	var alerts [][2]string
 	hasCalibrated := false
 	for _, q := range selfSt.MyQuota {
+		// Newer servers: rolling 7-day pool % vs my share of the 7-day pool total (resets accounted for).
+		if q.Share7dUsedPct != nil && q.Share7dAllowancePct != nil {
+			hasCalibrated = true
+			limitPct := *q.Share7dAllowancePct * mult
+			if limitPct <= 0 {
+				continue
+			}
+			if *q.Share7dUsedPct >= limitPct {
+				if _, done := notified[q.CanonicalGroup]; !done {
+					notified[q.CanonicalGroup] = now.UTC().Format("2006-01-02")
+					alerts = append(alerts, [2]string{
+						"Antigravity 个人用量超额提醒",
+						fmt.Sprintf("%s 近 7 天个人已用池子约 %s（应得 %s，阈值 %d%%），建议控量或切换轻量模型。",
+							PoolLabel(q.CanonicalGroup), FmtPct(*q.Share7dUsedPct), FmtPct(*q.Share7dAllowancePct), threshPct),
+					})
+				}
+			} else if *q.Share7dUsedPct < limitPct*0.90 {
+				delete(notified, q.CanonicalGroup)
+			}
+			continue
+		}
 		if q.MyPct == nil {
 			continue
 		}

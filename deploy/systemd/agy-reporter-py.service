@@ -1,0 +1,27 @@
+# Antigravity 额度小助手（Python 零依赖版）systemd 用户单元。
+# 安装：mkdir -p ~/.local/share/agy-helper && cp client-py/agy_reporter.py ~/.local/share/agy-helper/
+#       cp 本文件到 ~/.config/systemd/user/ 后
+#       systemctl --user daemon-reload && systemctl --user enable --now agy-reporter-py
+# 先执行一次 `python3 ~/.local/share/agy-helper/agy_reporter.py --pair AGY-xxx` 完成绑定。
+# 纯命令行环境 agy 读不到登录态，故 --quota never 关闭额度采样（Python 客户端支持 --quota）。
+[Unit]
+Description=Antigravity usage reporter (Python)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 %h/.local/share/agy-helper/agy_reporter.py --quota never --loop
+Restart=on-failure
+RestartSec=30
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=-%h/.agy-helper
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+
+[Install]
+WantedBy=default.target

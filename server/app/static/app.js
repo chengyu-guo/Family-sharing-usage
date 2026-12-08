@@ -344,9 +344,21 @@
         const expPct = Math.round((m.expected_share || 0) * 100);
         const deltaPct = Number(m.transfer_delta_pct || 0);
         const deltaTxt = deltaPct !== 0 ? ` (${deltaPct > 0 ? "+" : ""}${deltaPct.toFixed(1).replace(/\.0$/, "")}%)` : "";
-        const actPct = Math.round((m.actual_share || 0) * 100);
-        const ratioWidth = expPct > 0 ? Math.min(100, Math.round((actPct / expPct) * 100)) : 0;
+        const sharePools = Object.values(m.share_7d || {}).filter((p) => p.used_pct != null);
+        const actPct = m.actual_share != null ? Math.round(m.actual_share * 1000) / 10 : null;
+        const ratioWidth = actPct != null && expPct > 0 ? Math.min(100, Math.round((actPct / expPct) * 100)) : 0;
         const barCls = m.share_exceeded ? "bar-red" : ratioWidth > 90 ? "bar-amber" : "bar-blue";
+        const shareTip = sharePools.length
+          ? sharePools
+              .map((p) => `${p.group_name}：7 天已用池子 ${p.used_pct}% / 应得 ${p.allowance_pct}%（7 天总额 ${p.capacity_pct}%${p.bonus_pct > 0 ? `，含提前重置补回 ${p.bonus_pct}%` : ""}）`)
+              .join("\n")
+          : m.share_status === "uncalibrated"
+            ? "额度换算还在校准（需要池子在采样期间累计下降 ≥2%），校准前不判定超限"
+            : "暂无额度快照，无法判定";
+        const actTxt = actPct != null ? `已用 ${actPct}%` : m.share_status === "uncalibrated" ? "校准中" : "无额度数据";
+        const perPoolHtml = sharePools.length > 1
+          ? sharePools.map((p) => `<div class="muted" style="font-size:11px;">${esc(p.group_name)} ${p.used_pct}% / ${p.allowance_pct}%</div>`).join("")
+          : "";
         const flagsHtml = (m.flags || []).length
           ? m.flags.map((f) => `<span class="badge ${f.includes("删库") ? "badge-red" : "badge-amber"}">${esc(f)}</span>`).join(" ")
           : `<span class="badge badge-green">正常</span>`;
@@ -377,14 +389,15 @@
               <div class="model-chips">${modelsHtml || '<span class="muted">-</span>'}</div>
               <div class="muted" style="margin-top:3px;">KV 缓存命中：${kvRate}%</div>
             </td>
-            <td style="min-width:130px;">
+            <td style="min-width:130px;" title="${esc(shareTip)}">
               <div style="display:flex; justify-content:space-between; font-size:12px;">
-                <span>实际 ${actPct}%</span>
+                <span>${esc(actTxt)}</span>
                 <span class="muted" title="含本月划转/公共池调整${esc(deltaTxt)}">应得 ${expPct}%${esc(deltaTxt)}</span>
               </div>
               <div class="bar-track" style="margin-top:3px;">
                 <div class="bar-fill ${barCls}" style="width:${ratioWidth}%"></div>
               </div>
+              ${perPoolHtml}
             </td>
             <td>${poolEstHtml}</td>
             <td>${flagsHtml}</td>
@@ -791,7 +804,9 @@
                       ? `<span class="badge badge-red">高危差额</span>`
                       : w.anomaly_level === "medium"
                         ? `<span class="badge badge-amber">偏差偏大</span>`
-                        : `<span class="badge badge-green">对账正常</span>`;
+                        : w.anomaly_level === "low"
+                          ? `<span class="badge badge-amber">无上报掉额</span>`
+                          : `<span class="badge badge-green">对账正常</span>`;
                   return `
                     <tr>
                       <td class="mono">${esc(w.window_start.slice(5, 16).replace("T", " "))} ~ ${esc(w.window_end.slice(11, 16))}</td>
